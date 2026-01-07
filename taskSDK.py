@@ -1,5 +1,5 @@
 import datetime
-from fastapi import HTTPException
+from fastapi import HTTPException, status
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import SQLAlchemyError
@@ -32,11 +32,11 @@ def create_task(new_task: TaskModel):
     else:
         return new_task
 
-def get_task(task_id: int):
+def get_task_by_id(task_id: int):
     """Returns a task with the specified ID."""
     try:
-        task = session.query(Task).filter(Task.id == task_id).one()
-
+        # one_or_none() returns None if the task is not found, instead of raising an exception
+        task = session.query(Task).filter(Task.id == task_id).one_or_none()
         if task is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -63,10 +63,16 @@ def get_tasks(skip: int = 0, limit: int = 100):
     else:
         return tasks
 
-def update_task(task_id: int, new_task: TaskModel):
+def update_task_by_id(task_id: int, new_task: TaskModel):
     """Updates a task with the specified ID."""
     try:
-        task = session.query(Task).filter(Task.id == task_id).one()
+        task = session.query(Task).filter(Task.id == task_id).one_or_none()
+        if task is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task with ID {task_id} not found."
+            )
+
         new_task = Task(**new_task.model_dump())
         task.title = new_task.title
         task.description = new_task.description
@@ -80,10 +86,16 @@ def update_task(task_id: int, new_task: TaskModel):
             detail=f"An error occurred while updating the task: {e}"
         )
 
-def delete_task(task_id: int):
+def delete_task_by_id(task_id: int):
     """Deletes a task with the specified ID."""
     try:
-        task = session.query(Task).filter(Task.id == task_id).one()
+        task = session.query(Task).filter(Task.id == task_id).one_or_none()
+        if task is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task with ID {task_id} not found."
+            )
+
         session.delete(task)
         session.commit()
     except SQLAlchemyError as e:
