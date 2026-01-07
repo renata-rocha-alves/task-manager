@@ -1,9 +1,10 @@
+import datetime
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.exc import SQLAlchemyError
 
-from task import Task, Base
+from task import Task, TaskModel, Base
 
 # creates a DB file and connects to it
 engine = create_engine('sqlite:///tasks.db', echo=True)
@@ -15,9 +16,11 @@ Session = sessionmaker(bind=engine)
 # instance of the session class
 session = Session()
 
-def create_task(new_task: Task):
+def create_task(new_task: TaskModel):
     """Creates a new task and adds it to the table."""
     try:
+        # gets the data from the Pydantic model and creates a new Task (SQLAlchemy) object
+        new_task = Task(**new_task.model_dump())
         session.add(new_task)
         session.commit()
     except SQLAlchemyError as e:
@@ -26,11 +29,13 @@ def create_task(new_task: Task):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"An error occurred while creating the task: {e}"
         )
+    else:
+        return new_task
 
 def get_task(task_id: int):
     """Returns a task with the specified ID."""
     try:
-        task = session.query(Task).filter(Task.t_id == task_id).one()
+        task = session.query(Task).filter(Task.id == task_id).one()
 
         if task is None:
             raise HTTPException(
@@ -45,10 +50,11 @@ def get_task(task_id: int):
     else:
         return task
 
-def get_tasks():
+def get_tasks(skip: int = 0, limit: int = 100):
     """Returns all tasks in the table."""
     try:
-        tasks = session.query(Task).all()
+        # offset and limit create the pagination when getting data from the table
+        tasks = session.query(Task).offset(skip).limit(limit).all()
     except SQLAlchemyError as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -57,10 +63,11 @@ def get_tasks():
     else:
         return tasks
 
-def update_task(task_id: int, new_task: Task):
+def update_task(task_id: int, new_task: TaskModel):
     """Updates a task with the specified ID."""
     try:
-        task = session.query(Task).filter(Task.t_id == task_id).one()
+        task = session.query(Task).filter(Task.id == task_id).one()
+        new_task = Task(**new_task.model_dump())
         task.title = new_task.title
         task.description = new_task.description
         task.status = new_task.status
@@ -76,7 +83,7 @@ def update_task(task_id: int, new_task: Task):
 def delete_task(task_id: int):
     """Deletes a task with the specified ID."""
     try:
-        task = session.query(Task).filter(Task.t_id == task_id).one()
+        task = session.query(Task).filter(Task.id == task_id).one()
         session.delete(task)
         session.commit()
     except SQLAlchemyError as e:
